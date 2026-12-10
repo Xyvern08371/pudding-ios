@@ -17,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       unixnu_rev:
-        description: "Mrioosts/UniXNU commit to build against"
+        description: "Mrioosts/UniXNU commit, or 'main' for the branch tip"
         required: false
-        default: "e6363b8"
+        default: "main"
       xcode:
         description: "Preferred Xcode (/Applications/Xcode_<version>.app); empty = image default"
         required: false
@@ -79,10 +79,23 @@ jobs:
       - name: Checkout Mrioosts/UniXNU
         run: |
           set -euo pipefail
+          # A bare "git fetch --depth=1 origin <sha>" fails on GitHub ("couldn't find
+          # remote ref") because a short SHA is not a ref. Fetch the branch first, then
+          # the exact commit only when one was asked for.
           git init UniXNU
           git -C UniXNU remote add origin https://github.com/Mrioosts/UniXNU.git
-          git -C UniXNU fetch --depth=1 origin "${{ inputs.unixnu_rev }}"
+          git -C UniXNU fetch --depth=1 origin main
           git -C UniXNU checkout --detach FETCH_HEAD
+          rev="${{ inputs.unixnu_rev }}"
+          if [ -n "$rev" ] && [ "$rev" != "main" ]; then
+            if git -C UniXNU cat-file -e "${rev}^{commit}" 2>/dev/null; then
+              git -C UniXNU checkout --detach "$rev"
+            else
+              git -C UniXNU fetch --depth=300 origin main
+              git -C UniXNU checkout --detach "$rev"
+            fi
+          fi
+          git -C UniXNU log --oneline -1
           git -C UniXNU submodule update --init --depth=1
 
       - name: Mirror the OS profile into the framework
