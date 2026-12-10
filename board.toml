@@ -65,7 +65,10 @@ archives = [
   "build-libpthread-kernel.py",
   "component:SoftwareAES",
   "component:AppleKeyStoreState",
-  "build-gop-legacy-display-27.py",
+  # wuji's build-gop-legacy-display-27.py is NOT here yet: it is a device script
+  # (wuji/scripts/, 53 KB) that generates the legacy display provider from wuji's
+  # own panel JSON (legacy-display-24A446.json). Pulling it in without pudding's
+  # panel data would only bake wuji's RM693A0 numbers into our kernel.
   "build-fileset-release-reference.py --tree . --lto",
 ]
 
