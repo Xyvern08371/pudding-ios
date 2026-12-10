@@ -1,0 +1,27 @@
+From: UniXNU-wuji
+Subject: native_exit_trace strong-definition stub
+
+A strong-definition stub for the cctools ld64 kernel link: weak definitions
+make ld64 emit chained-fixups imports that XnuPrelink cannot parse. Replace
+outright when a board exit-tracing implementation lands.
+
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 92874c6..a316ce7 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1252,6 +1252,15 @@ native_exit_trace(int pid, const char *name, int status)
+ }
+ 
+ /* UniXNU-wuji 0006: stack allocation alignment shift for the prelink AMFI binding. */
++/* UniXNU-wuji 0004: strong-definition stub. A weak DEFINITION would make ld64
++ * emit a chained-fixups import that XnuPrelink rejects; replace outright when a
++ * board exit-tracing implementation lands. */
++void
++native_exit_trace(int pid, const char *name, int status)
++{
++	(void)pid; (void)name; (void)status;
++}
++
+ #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
+ #if defined(XNU_OWNER_ROOT_TRUST) && XNU_OWNER_ROOT_TRUST
+ volatile int native_owner_root_trust_enabled = 1;

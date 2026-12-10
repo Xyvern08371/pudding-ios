@@ -1,0 +1,11 @@
+# OS patch paths for xnu-12377.121.6, one per line in application order.
+# Same four patches the 24A446 profile applies. They are Darwin 26/27 source-level
+# additions (syscalls, KPI, shared region, boot progress) and are not keyed to a
+# build number; 24B156 differs from 24A446 only in the prelink pin, not here.
+#
+# Paths are resolved against the arch profile root (profiles/arch/arm64e), so the
+# three-level climb lands in the framework's patches/xnu-12377/ directory.
+arch:../../../patches/xnu-12377/zzz-boot-progress.patch
+arch:../../../patches/xnu-12377/darwin26-syscalls.patch
+arch:../../../patches/xnu-12377/darwin26-kpi.patch
+arch:../../../patches/xnu-12377/darwin26-shared-region.patch

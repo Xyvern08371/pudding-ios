@@ -1,0 +1,13 @@
+# Board XNU 12377 patches for production macos-26 + Xcode 26.6 builds, in application order.
+0001-arm64-platform-sleep-hook.patch
+0003-owner-root-inert-globals.patch
+0006-unixnu-kernel-stack-shift.patch
+0007-darwin26-posix-spawnattr.patch
+0008-sm8850-amp-edge-scheduler.patch
+0009-wuji-ufs-driver.patch
+0010-wuji-vc-text-console.patch
+0011-wuji-adreno-grant-all.patch
+0012-ipados27-arm64e-4k-runtime.patch
+0013-ipados27-appsync.patch
+0014-ipados27-daily-quiet.patch
+0015-wuji-launch-policy.patch

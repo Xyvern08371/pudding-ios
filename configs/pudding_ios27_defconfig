@@ -1,0 +1,25 @@
+# Kernel configuration for Xiaomi 17 (pudding, SM8850) on iOS 27.2.1 (24B156, arm64e, xnu-12377).
+# Baseline inherited from wuji_ipados27_defconfig. Only the comment header differs;
+# the switches themselves are SoC/OS level, not board level, so they carry over as-is.
+# First milestone is the same M0 wuji used: production macos-26 + Xcode 26.6 arm64e XNU
+# build, fileset-reference, and a 24B156 prelink that pairs at a sane rate.
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_SOURCE_CORECRYPTO14=y
+CONFIG_XNU_SOURCE_PTHREAD=y
+CONFIG_XNU_ARM_DT_PLATFORM=y
+CONFIG_XNU_ARMCPU=y
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+
+# On-device verified on SM8850 by wuji: DT panic region avoids the fixed 0x3C0FC000
+# wedge; Gunyah traps CNTP_*. Same SoC, so kept.
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_NATIVE_ARCH_TIMER=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+
+# Display path first (a boot that cannot draw a console is a blind boot).
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
+# GPU and RamBlock stay off until the display console is alive.
+# CONFIG_XNU_NATIVE_ADRENO is not set
+# CONFIG_XNU_NATIVE_RAM_BLOCK is not set

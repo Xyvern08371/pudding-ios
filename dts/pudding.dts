@@ -1,0 +1,124 @@
+/dts-v1/;
+/include/ "sm8850.dtsi"
+
+// ============================================================================
+// pudding.dts — Xiaomi 17 (pudding), SM8850 "Canoe"
+//
+// WARNING: this file is a SCAFFOLD. The structure is copied from wuji.dts, but
+// every address, size and carve-out below is Lenovo Y700's, not pudding's. They
+// are here so the tree assembles and the prelink/DT pipeline can be exercised.
+//
+// Replace before any flash, from pudding's own:
+//   - vendor_boot_a (DTB entries; the live device selects one by msm-id)
+//   - xbl_config / UEFI memory map (reserved-memory and splash window)
+//   - `cat /proc/iomem`-equivalent from a stock boot, or an EDL readback
+//
+// Nothing here has been measured on the Xiaomi 17 yet.
+// ============================================================================
+
+/ {
+    model = "Xiaomi 17 (pudding)";
+    compatible = "xiaomi,pudding", "qcom,canoe", "qcom,sm8850";
+
+    // PENDING: 12 GiB assumed (Xiaomi 17 base SKU 12+256), same 2 GiB low / 10 GiB
+    // high split as wuji. The split is a property of the XBL memory map, not of the
+    // SoC, so it must be re-read rather than assumed. The ADT handoff accepts
+    // exactly one contiguous enabled DRAM range
+    // (UniXNU scripts/unixnu/devicetree.py), so the high bank is the XNU range and
+    // the low bank is described but disabled.
+    memory@880000000 {
+        device_type = "memory";
+        reg = <0x8 0x80000000 0x2 0x80000000>;
+    };
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0x0 0x80000000 0x0 0x80000000>;
+        status = "disabled";
+    };
+
+    // PENDING: all of these are wuji's numbers.
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        hyp_region: gunyah-hyp@80000000 {
+            reg = <0x0 0x80000000 0x0 0xe00000>;
+            no-map;
+        };
+
+        smem_region: smem@81d00000 {
+            reg = <0x0 0x81d00000 0x0 0x200000>;
+            no-map;
+        };
+
+        qdss_apps_region: qdss-apps@82800000 {
+            reg = <0x0 0x82800000 0x0 0x2000000>;
+        };
+
+        mpss_region: mpss@8aa00000 {
+            reg = <0x0 0x8aa00000 0x0 0xeb00000>;
+            no-map;
+        };
+
+        gpu_microcode_region: gpu-microcode@9959a000 {
+            reg = <0x0 0x9959a000 0x0 0x2000>;
+            no-map;
+        };
+
+        cdsp_region: cdsp@9b500000 {
+            reg = <0x0 0x9b500000 0x0 0x1900000>;
+            no-map;
+        };
+
+        adspslpi_region: adspslpi@a1400000 {
+            reg = <0x0 0xa1400000 0x0 0x4600000>;
+            no-map;
+        };
+
+        demura_region: display-demura@a7d00000 {
+            reg = <0x0 0xa7d00000 0x0 0x2c80000>;
+            no-map;
+        };
+
+        tz_merged_region: tz-merged@d8000000 {
+            reg = <0x0 0xd8000000 0x0 0x800000>;
+            no-map;
+        };
+
+        oem_vm_region: oem-vm@f7c00000 {
+            reg = <0x0 0xf7c00000 0x0 0x4c00000>;
+        };
+
+        // Must stay in sync with board.toml [[bootimg.dtb_node]] splash_region.
+        splash_region: splash@fc800000 {
+            label = "cont_splash_region";
+            reg = <0x0 0xfc800000 0x0 0x2b00000>;
+            no-map;
+        };
+
+        lcp_dare_region: lcp-dare@880000000 {
+            reg = <0x8 0x80000000 0x0 0x6000000>;
+        };
+    };
+};
+
+// SM8850 topology: 6 + 2 (vendor cpu-map), PSCI over SMC. SoC-level, reusable.
+&cpu0 { status = "okay"; unixnu,cluster-type = "E"; };
+&cpu1 { status = "okay"; unixnu,cluster-type = "E"; };
+&cpu2 { status = "okay"; unixnu,cluster-type = "E"; };
+&cpu3 { status = "okay"; unixnu,cluster-type = "E"; };
+&cpu4 { status = "okay"; unixnu,cluster-type = "E"; };
+&cpu5 { status = "okay"; unixnu,cluster-type = "E"; };
+&cpu6 { status = "okay"; unixnu,cluster-type = "P"; };
+&cpu7 { status = "okay"; unixnu,cluster-type = "P"; };
+
+// --- PENDING, pudding-specific: enable only when the value is measured ---
+// Storage: &ufs / &ufsphy / &apps_smmu; UFS stream ID is board-assigned.
+// Display: panel model, resolution, DSC slice, refresh list, reset/TE GPIOs.
+//   Xiaomi 17 is a flat 6.3" LTPO panel; do not carry over RM693A0 1600x2560.
+// Touch: part number and QUP/SE address unknown (this is why QcomGeniSpi is not
+//   in [components] yet).
+// Keys: vol+/power GPIO or PMK8850 PON mapping.
+// GPU: Adreno 840, chipid and UBWC revision to be read from the stock DT.
