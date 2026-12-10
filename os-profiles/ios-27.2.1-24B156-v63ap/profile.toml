@@ -1,0 +1,173 @@
+# iOS 27.2.1 (24B156) OS profile for pudding (Xiaomi 17, SM8850).
+# Template: UniXNU-fuxi/os-profiles/ios-27.0.1-24A446-v57ap/profile.toml.
+#
+# TWO DIFFERENT VERSION NUMBERS, DO NOT CONFLATE THEM:
+#
+#   xnu_version  = 12377.121.6  the SOURCE TREE this port compiles. iOS 27 has no
+#                               public xnu tag, so the baseline stays at the last
+#                               public one - exactly what the 27.0.1 profile does.
+#   donor kernel = 13432.42.3   what Apple shipped in 24B156. Measured, not
+#                               assumed: the decompressed kernelcache.release.v63
+#                               strings as "Darwin Kernel Version 27.2.0 ...
+#                               root:xnu-13432.42.3~28/RELEASE_ARM64_T816".
+#                               27.0.1/24A446 is 13432.2.10; 26.5.2/23F84 was
+#                               12377.121.6.
+#
+# The donor number matters only for the prelink pins, which are properties of
+# Apple's kernelcache rather than of our source: kernelcache_sha256, the roots
+# list and the ADT identity all come out of 24B156. It does not touch the patch
+# stack - the 75-patch arm64e series against xnu-12377 applies as-is.
+#
+# IDENTITY: iPhone19,2 / v63ap / ApChipID 0x8160 / ApBoardID 0x0A, read from the
+# BuildManifest of 24B156. In this manifest ApChipID and ApBoardID sit at the
+# BuildIdentity top level, not under Info.
+
+["os"]
+"name" = "ios-27.2.1-24B156-v63ap"
+"arch" = "arm64e"
+# The compiled tree is 12377, i.e. Darwin 25.5.0 - not the donor's 27.2.0.
+"darwin" = "25.5.0"
+"xnu_version" = "12377.121.6"
+"xnu_revision" = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+"driverkit_tag" = "xnu-12377.121.6"
+"trustcache_tag" = "xnu-8796.101.5"
+"ios_version" = "27.2"
+"abi" = []
+
+
+["ipsw"]
+# Not redistributable and not in this repository. The local copy this profile was
+# derived from:
+#   E:\download\iPhone19,2,iPhone19,3,iPhone19,7_27.2.1_24B156_Restore.ipsw
+"product" = "iPhone19,2"
+"version" = "27.2.1"
+"build" = "24B156"
+"device_class" = "v63ap"
+"chip_id" = 33120        # 0x8160
+"board_id" = 10          # 0x0A
+"fetch" = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
+
+# Measured 2026-12-10 from the IPSW members themselves.
+[ipsw.sha256]
+"kernelcache.release.v63" = "201be11fdc6aead237021dd77e92dabcac5a2ab6bea499d1e516e337090e181e"
+"DeviceTree.v63ap.im4p" = "485f521fff89a47c4b3dc3bf85ff9825d4b0fb59ed56bd91d1cd23fc98cbda5e"
+"141-68953-112.dmg.aea.trustcache" = "c054b124ce694a829857e044d0dfa40eac9af3e6d3af5359c09fefb88c2cd740"
+"141-68931-116.dmg.aea.trustcache" = "5a77d50a8d19577558760df76c80e680fc902ac22bf35dee7d2452fdf08bc0f2"
+
+
+# The donor is T816 (v63); the 27.0.1 profile's donor was T8150 (v57). Every pin
+# below is per-donor and must not be copied across builds.
+["kernel"."prelink"]
+"build_release_reference_lto" = true
+"extra_args" = ["--allow-missing"]
+"tool" = "kits/XnuPrelink/emit_prelink.py"
+"kernel" = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+"slide" = "-0x1000000"
+# MEASURED for 24B156: sha256 of the decompressed arm64 Mach-O of
+# kernelcache.release.v63 (79,167,488 B, magic cffaedfe, already thin). This is
+# what scripts/unixnu/ipsw.py compares against, not the hash of the im4p wrapper.
+# The same pipeline reproduces 349c4692... for 24A446, which is the fuxi 27.0.1
+# profile's pin, so the method is verified end to end.
+"kernelcache_sha256" = "100db4f5ebe25658866148690d84d23e24c6ac72e316e35df0aec8f9add6d15f"
+# PENDING: inherited from the 24A446 list, including the two USB roots the fuxi
+# port needed for its USB device channel. Not yet re-read from the 24B156
+# __PRELINK_INFO with scripts/scan-prelink-storage.py. A root absent from this
+# image fails the link instead of misbehaving later, so it is checked early.
+"roots" = [
+  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+  "com.apple.driver.AppleARMPlatform",
+  "com.apple.driver.AppleARMWatchdogTimer",
+  "com.apple.driver.AppleAudioClockLibs",
+  "com.apple.driver.AppleEffaceableStorage",
+  "com.apple.driver.AppleIISController",
+  "com.apple.driver.AppleM2ScalerCSCDriver",
+  "com.apple.driver.AppleMobileFileIntegrity",
+  "com.apple.driver.ApplePMGR",
+  "com.apple.driver.AppleUSBDeviceMux",
+  "com.apple.driver.AppleUSBXDCI",
+  "com.apple.driver.IODARTFamily",
+  "com.apple.filesystems.apfs",
+  "com.apple.iokit.CoreAnalyticsFamily",
+  "com.apple.iokit.IOAVFamily",
+  "com.apple.iokit.IOAudio2Family",
+  "com.apple.iokit.IOCECFamily",
+  "com.apple.iokit.IOCryptoAcceleratorFamily",
+  "com.apple.iokit.IOGPUFamily",
+  "com.apple.iokit.IOHDCPFamily",
+  "com.apple.iokit.IOMobileGraphicsFamily",
+  "com.apple.iokit.IOReportFamily",
+  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
+  "com.apple.iokit.IOStorageFamily",
+  "com.apple.iokit.IOSurface",
+  "com.apple.kec.Libm",
+  "com.apple.kec.corecrypto",
+  "com.apple.kext.AppleMatch",
+  "com.apple.kext.CoreTrust",
+  "com.apple.security.AppleImage4",
+  "com.apple.security.sandbox",
+  "com.apple.iokit.IOHIDFamily",
+]
+
+
+["adt"."root"."string"]
+"model" = "iPhone19,2"
+# The 27.0.1 profile pairs a v57ap donor with target-type V57 / sub-type V57AP and
+# compatible = [V57AP, iPhone18,3, AppleARM]. Same shape, one generation up.
+"target-type" = "V63"
+"target-sub-type" = "V63AP"
+
+["adt"."root"."strings"]
+"compatible" = ["V63AP", "iPhone19,2", "AppleARM"]
+
+["adt"."chosen"."string"]
+"osenvironment" = "main"
+"crypto-hash-method" = "sha2-384"
+
+["adt"."chosen"."u32"]
+"security-domain" = 1
+"certificate-production-status" = 0
+"effective-production-status-ap" = 0
+"certificate-security-mode" = 1
+"effective-security-mode-sep" = 1
+"amfi-only-platform-code" = 1
+"board-id" = 10
+
+["adt"."product"."string"]
+"unique-model" = "V63AP"
+"product-name" = "iPhone 17"
+"product-description" = "iPhone 17"
+"artwork-device-idiom" = "phone"
+
+["adt"."product"."u32"]
+"artwork-device-subtype" = 2622
+"artwork-scale-factor" = 3
+
+# PENDING: product-id (MobileGestalt), acoustic-id and the haptics flags are
+# per-product values the 24A446 profile measured on iPhone18,3. Without
+# acoustic-id VirtualAudio stays in DeferredInitialization and there is no audio;
+# without the haptics block CoreHaptics has no actuator. Neither blocks the
+# userdata or boot-image steps, so they are left out rather than guessed.
+
+["payload"."adt"]
+"chip_id" = "8160"
+# PENDING: read out of the built root image with scripts/extract-root-volume-uuid.py.
+# Empty on purpose - a copied UUID from another build leaves the root unmounted.
+"root_match_volume_uuid" = ""
+
+
+["userdata"]
+"windows" = [{ name = "OS", component = "OS" }, { name = "SystemOS", component = "Cryptex1,SystemOS", optional = true }]
+
+
+["root"]
+# MEASURED 2026-12-10. The AEA members of 24B156 were decrypted off-macOS with
+# `ipsw fw aea` (pure-Go implementation), then hashed:
+#   OS        = 141-68953-112.dmg.aea -> 10,984,882,176 B
+#   SystemOS  = 141-68931-116.dmg.aea ->  6,201,278,464 B
+# These are the digests scripts/unixnu/userdata.py compares through
+# ipsw.disk_image() when a pre-decrypted <window>.raw.dmg sits in the cache.
+"os_image_sha256" = "a4bbc479ac2f381ae1a389e40e70b2c4772f99ffaf41b55e5c2f708c5b0534b2"
+"systemos_image_sha256" = "4731de1ab76e7de3d37f5d7f0afb7e80ea8ee70e5c58de3de9cbed7590be11b5"
+# PENDING: both volume UUIDs come out of the built root image's APFS superblocks.
+"os_volume_uuid" = ""
+"systemos_volume_uuid" = ""

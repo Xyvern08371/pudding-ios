@@ -1,0 +1,214 @@
+# UniXNU board description for the Xiaomi 17 (pudding, SM8850 "Canoe").
+# Format 2 skeleton derived from xl8757/myron-ios26 (Redmi K90 Pro Max, same SoC)
+# and retargeted to iOS 27.2.1 (24B156, arm64e).
+#
+# STATUS: EVALUATION SKELETON. Nothing here has booted. The values split in two:
+#
+#   inherited from myron, because the SoC is the same SM8850
+#     arch patch series, soc_source pin, component set, kernel archive chain,
+#     boot image header format, payload layout, ADT shape
+#
+#   measured on Xiaomi 17 hardware, and NOT done yet (every one is marked
+#   PENDING below)
+#     userdata GPT geometry, DRAM bank layout, splash_region, panel/touch nodes,
+#     the Mu-Silicium platform package, and the UEFI firmware volume
+#
+# The identity is iPhone19,2 / v63ap, not myron's iPad17,3. That is a deliberate
+# divergence: the 27.2.1 restore image in hand covers iPhone19,2 / iPhone19,3 /
+# iPhone19,7 only, and this board is a phone. The cost is that every prelink pin
+# ([kernel.prelink] kernelcache_sha256, early_security_init, roots) must be
+# measured from *this* kernelcache rather than inherited; see profile.toml for
+# which ones already are and which are still open.
+
+schema_version = 2
+
+[board]
+name = "pudding"
+soc = "SM8850"
+# Same reasoning as myron: there is no UniXNU-sm8850-common, and sm8550-common's
+# register map matches SM8850 for every resource this port uses - GIC distributor
+# 0x17100000, redistributors 0x17180000, UFS host 0x1d84000/0x3000, UFS PHY
+# 0x1d80000/0x2000, GPU 0x3d00000, GMU 0x3d6a000, GPU SMMU 0x3da0000.
+# The CPU compatible strings and the Adreno generation differ and are overridden
+# in the defconfig and the handoff DTS.
+soc_source = "sm8550"
+os_profile = "ios-27.2.1-24B156-v63ap"
+description = "Xiaomi 17 (pudding, SM8850 / Canoe), iOS 27.2.1 target"
+kit = "pudding"
+
+[components]
+# Identical selection to myron, and for the same reasons. Deliberately omitted:
+#   Adreno740, AdrenoMetal, AdrenoPM4, AdrenoFirmware, ArmSmmu4K
+#              - the catalog GPU stack is Adreno 740 on SM8550. As of 2026-12-10
+#                the upstream components.toml still has no Adreno 840 / SM8850
+#                entry, so there is no in-tree GPU path for this board at all.
+#                A840 needs an out-of-tree addon (K1ym/wuji-gpu-addon-builder is
+#                the only public attempt). Until then the display path is
+#                GopFramebuffer only, i.e. a console, not SpringBoard.
+#   ShengHidInput, ShengNovatekTouch, QcomGeniSpi
+#              - the catalog touch driver is Novatek over QUP. PENDING: identify
+#                the Xiaomi 17 panel/touch part and its QUP/SE address.
+include = [
+  "ArmDTPlatform",
+  "ArmCpu",
+  "SoftwareAES",
+  "XnuPrelink",
+  "DarwinBoot",
+  "ShengUfs",
+  "RamBlock",
+  "VerifiedRoot",
+  "GopFramebuffer",
+  "AppleKeyStoreState",
+]
+
+# EXPERIMENTAL. --allow-missing lets XnuPrelink emit a candidate when the native
+# kernel does not pair against Apple's RELEASE-LTO kernelcache. myron measured
+# 7726/21113 = 36.6% pairing, 639 unresolved closures and 1546 stubs on 23F84.
+# The 27.2.1 number has not been measured; expect it to be no better, because
+# the limit is LTO (this cctools-port is built --disable-lto-support), not the
+# anchor coverage. A boot that fails at the first rebound kext is the expected
+# outcome of this configuration.
+[kernel.prelink]
+extra_args = ["--allow-missing"]
+
+[kernel]
+defconfig = "pudding_ios27_defconfig"
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-libpthread-kernel.py",
+  "component:ShengUfs",
+  "build-sheng-source-storage.py --policy-dir scripts/policies/ios-27.2.1-24B156",
+  "component:AppleKeyStoreState",
+  "component:RamBlock",
+  "build-verified-root.py",
+]
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8550.config", "os:configs/ios.config"]
+# Order is load-bearing: arch (68 patches against xnu-12377) -> device -> os.
+# The os series holds zzz-boot-progress.patch and must stay last; the driver
+# asserts that the final patch is zzz-boot-progress.patch. Each entry must be a
+# SERIES FILE, not a .patch.
+patch_series = [
+  "arch:patches/xnu/series",
+  "device:patches/xnu27/series",
+  "os:patches/xnu/series",
+]
+
+[userdata]
+# PENDING: Xiaomi 17 geometry is not measured. These extents are myron's
+# 128 GiB carve-out and are used only so the root image can be built off-device;
+# they must be replaced with `sgdisk --print /dev/block/sda` output from the
+# phone before anything is flashed. first_lba/last_lba are lba_bytes=4096.
+partition = "unixnu"
+first_lba = 0x5AAEB00
+last_lba = 0x7AAEAFF
+lba_bytes = 4096
+windows = [
+  { name = "OS", component = "OS" },
+  { name = "SystemOS", component = "Cryptex1,SystemOS" },
+]
+
+[firmware]
+# PENDING: does not exist. myron's package (myron-uefi, Platforms/Xiaomi/myronPkg)
+# was generated from the published songyuan-uefi package and has never been
+# fastboot-booted; pudding cannot reuse it because the DRAM, panel and UFS reset
+# GPIO wiring differ. The path below is the shape the sibling repository uses.
+config = "pudding"
+dsc = "Platforms/Xiaomi/puddingPkg/pudding.dsc"
+fd = "Build/puddingPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+submodules = [
+  "Common/Mu",
+  "Common/Mu_OEM_Sample",
+  "Silicium-ACPI",
+  "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl",
+]
+patches = ["Resources/MuPatches/Gic-Spurious.patch"]
+packages = [
+  "{uefi}",
+  "{uefi}/Platforms/Xiaomi",
+  "{tree}/package",
+  "{tree}/drivers/DarwinBoot",
+  "{edk2}",
+  "{uefi}/Common/Mu",
+  "{uefi}/Common/Mu_OEM_Sample",
+  "{uefi}/Silicon/Qualcomm",
+  "{uefi}/Silicon/Silicium",
+  "{uefi}/Silicium-ACPI",
+  "{uefi}/Silicium-ACPI/Platforms/Xiaomi",
+  "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
+]
+
+[firmware.defines]
+DEVICE_MODEL = "pudding"
+ENABLE_SECUREBOOT = "1"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "pudding-ios27-research"
+
+# Header v0 / 4096-byte pages, as myron and UniXNU-nx729j: scripts/unixnu/bootimg.py
+# verify() only understands v0/v1/v2 headers, so the Android build system's
+# BOARD_BOOTIMG_HEADER_VERSION := 4 is not usable here.
+[bootimg.image]
+base = 0x0
+pagesize = 4096
+header_version = 0
+
+# PENDING: myron's contiguous-splash region. Xiaomi 17 has a different DRAM
+# layout and panel; measure /proc/device-tree/reserved-memory/splash_region on
+# the phone before trusting this node.
+[[bootimg.dtb_node]]
+path = "/reserved-memory/splash_region"
+props = [
+  { name = "label", type = "s", value = "cont_splash_region" },
+  { name = "reg", type = "x", value = ["0x0", "0xfc800000", "0x0", "0x2b00000"] },
+]
+
+[payload]
+volume = "PUDDINGESP"
+# 48 MiB, because the volume becomes the boot image ramdisk and has to stay
+# inside the XNU_Payload window (0xF0000000 + 0x3800000 = 56 MiB). DarwinBoot
+# rejects MH_FILESET, so only the linked MH_EXECUTE kernel is carried, not the
+# 82 MiB prelinked fileset.
+size_mib = 48
+loader = "firmware"
+title = "pudding iOS 27.2.1 bring-up"
+# PENDING: the first DRAM bank. myron declares 0x80000000 + 0x80000000 derived
+# from its own boot log. Xiaomi 17 is 12/16 GiB with a different split; the value
+# must come from this unit's boot log, and dts/pudding-handoff.dts /memory has to
+# carry exactly the same range or devicetree.py refuses the mismatch.
+dram_size = "0x80000000"
+# No stage bars: patch-xnu-entry-probe.py --panic-screen needs Mu-Silicium's
+# FrameBufferSerialPortLib Font.h, which is not reachable publicly. Serial
+# (-v serial=3) and the firmware Advanced Logger are the only feedback channels.
+panic_screen = false
+tools = true
+timeout = 3
+kernel_args = ["-v", "serial=3"]
+
+[payload.adt]
+# iPhone19,2 is ApChipID 0x8160 in the 24B156 BuildManifest, so the ADT chip id
+# is 8160, not myron's 8142 (iPad17,3). MobileDevice reads this over lockdown and
+# looks it up with board-id; a mismatch surfaces as "a software update is
+# required", so it has to agree with the profile's chip_id.
+chip_id = "8160"
+# DarwinBoot handoff window. 8 GiB is DarwinBoot's maximum and the value the
+# board that reached SpringBoard used; it lands in the second DRAM bank.
+owned_memory_size = "0x200000000"
+# PENDING: read out of the built userdata-root.img with
+# scripts/extract-root-volume-uuid.py. It is a volume UUID, not a container UUID,
+# and it is image-specific - it must not be copied from a 26.x profile.
+root_match_volume_uuid = ""
+cpu_regs = "0"
+psci_method = "smc"
+packed_data_ramdisk = true
+ipad_identity = false
+unique_chip_id = "required"
+
+[device_tree]
+# PENDING: does not exist yet. Needs a dump of the Xiaomi 17 stock DTB, then the
+# annotated handoff tree (only nodes carrying unixnu,adt-name reach the ADT).
+source = "device:dts/pudding-handoff.dts"
