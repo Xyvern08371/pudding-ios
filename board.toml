@@ -111,12 +111,17 @@ SHIP_MODE = "FALSE"
 BUILDID_STRING = "pudding-ios27"
 
 [userdata]
-# PENDING: Xiaomi 17 GPT is not measured. These are myron's 128 GiB extents, kept
-# only so the root image could be built off-device. wuji got its numbers from
-# gpt_main0.bin in an EDL readback; pudding needs the same dump.
+# MEASURED on a retail Xiaomi 17 (KernelSU root, 2026-10-27):
+#   GPT, LBA unit 4096 B: userdata first=3,535,360 last=128,627,706
+#   = 125,092,347 blocks = 512,378,253,312 B (477.2 GiB)
+#   cross-checked against /sys/class/block/sda34/{start,size} in 512 B sectors
+#   (28,282,880 / 1,000,738,776) and the vendor /memory/superinfo
+#   (super_start_lba=0x3f200, super_end_lba=0x35f1ff).
+#   Partition indices move between boots (the sda/sdb LUN swap), so match the
+#   GPT label and never an sdX index.
 partition = "unixnu"
-first_lba = 0x5AAEB00
-last_lba = 0x7AAEAFF
+first_lba = 3535360
+last_lba = 128627706
 lba_bytes = 4096
 windows = [
   { name = "OS", component = "OS" },
@@ -126,7 +131,9 @@ windows = [
 [bootimg.image]
 base = 0x0
 pagesize = 4096
-header_version = 0
+# MEASURED: Xiaomi 17 uses boot header v4 (TWRP BoardConfig
+# BOARD_BOOT_HEADER_VERSION=4), page size 4096, boot partition 0x6000000.
+header_version = 4
 kernel_compression = "none"
 
 # PENDING: myron's contiguous-splash region, same DRAM window wuji also uses
@@ -141,9 +148,14 @@ props = [
 
 [payload]
 volume = "PUDDING"
-# 176 MiB as wuji: the volume is the boot image ramdisk and also carries the
-# prelinked fileset plus the A840 firmware blobs.
-size_mib = 176
+# 64 MiB, not wuji's 176. MEASURED constraint: on this board the UEFI side has no
+# block device of its own (ABL drops the boot-image ramdisk), so whatever the
+# prelinked kernel needs at hand has to fit in the ramdisk. 208 MiB does not fit
+# anywhere usable; 64 MiB = kernel.macho (48.7 MiB) + ADT + slack.
+size_mib = 64
+# MEASURED: MemTotal 15,447,504 kB (16 GB SKU). Only this window is usable; see
+# the memory@8c0000000 note in dts/pudding.dts.
+dram_size = "0x140000000"
 loader = "firmware"
 title = "UniXNU pudding"
 timeout = 3
@@ -195,8 +207,10 @@ unixnu = "../UniXNU"
 # BuildManifest). wuji forges iPad17,3 (0x8142) because its donor is the iPadOS
 # image; ours must follow our own donor, or MobileGestalt and the fileset disagree.
 chip_id = "8160"
-# DarwinBoot handoff window: 6 GiB as wuji, which fits both DRAM banks.
-owned_memory_size = "0x180000000"
+# 4.75 GiB, not wuji's 6 GiB: with a 5 GiB dram_size this is the largest window
+# that still fits. DarwinBoot insets its window by (Kernel.Base & 2 MiB - 1), so a
+# window equal to the whole bank never fits inside that bank.
+owned_memory_size = "0x130000000"
 packed_data_ramdisk = true
 persistent_data = true
 unique_chip_id = "required"
