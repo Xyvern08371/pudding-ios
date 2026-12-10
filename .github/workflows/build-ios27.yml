@@ -1,0 +1,185 @@
+name: Build pudding iOS 27.2.1 (24B156, arm64e)
+
+# Adapted from K1ym/UniXNU-wuji .github/workflows/build-ipados27.yml, which in turn
+# tracks upstream UniXNU/.github/workflows/macos.yml (macos-26 + Xcode 26.x).
+#
+# Differences from wuji's:
+#   - the framework is Mrioosts/UniXNU (our fork), not UniXNU/UniXNU;
+#   - the OS profile is copied out of the device repo, because the framework only
+#     looks in profiles/os/<os_profile> inside its own checkout;
+#   - skip_prelink defaults to true: a first run only needs to prove that the
+#     95-patch chain applies to xnu-12377 and links arm64e. Prelink needs Apple's
+#     kernelcache from the IPSW, which is not in the repo.
+#
+# Nothing proprietary is uploaded. Logs and JSON manifests only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_rev:
+        description: "Mrioosts/UniXNU commit to build against"
+        required: false
+        default: "e6363b8"
+      xcode:
+        description: "Preferred Xcode (/Applications/Xcode_<version>.app); empty = image default"
+        required: false
+        default: "26.6"
+      defconfig:
+        description: "Defconfig name in configs/"
+        required: false
+        default: "pudding_ios27_defconfig"
+      os_profile:
+        description: "OS profile directory under os-profiles/"
+        required: false
+        default: "ios-27.2.1-24B156-v63ap"
+      skip_prelink:
+        description: "Skip prelink (no IPSW needed); proves the patch chain and the link"
+        type: boolean
+        default: true
+      ipsw_url:
+        description: "IPSW URL, only needed when skip_prelink is false"
+        required: false
+        default: ""
+      jobs:
+        description: "Parallel jobs"
+        required: false
+        default: "4"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pudding-ios27-${{ github.ref }}-${{ inputs.defconfig }}
+  cancel-in-progress: false
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_IPSW: ${{ inputs.ipsw_url }}
+      DEFCONFIG: ${{ inputs.defconfig }}
+      OS_PROFILE: ${{ inputs.os_profile }}
+    steps:
+      - name: Checkout pudding-ios (device repo)
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: Checkout Mrioosts/UniXNU
+        run: |
+          set -euo pipefail
+          git init UniXNU
+          git -C UniXNU remote add origin https://github.com/Mrioosts/UniXNU.git
+          git -C UniXNU fetch --depth=1 origin "${{ inputs.unixnu_rev }}"
+          git -C UniXNU checkout --detach FETCH_HEAD
+          git -C UniXNU submodule update --init --depth=1
+
+      - name: Mirror the OS profile into the framework
+        run: |
+          set -euo pipefail
+          ls -la "device/os-profiles/$OS_PROFILE"
+          cp -R "device/os-profiles/$OS_PROFILE" "UniXNU/profiles/os/$OS_PROFILE"
+          find "UniXNU/profiles/os/$OS_PROFILE" -type f
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          want="/Applications/Xcode_${{ inputs.xcode }}.app"
+          if [ -n "${{ inputs.xcode }}" ] && [ -d "$want" ]; then
+            echo "DEVELOPER_DIR=$want/Contents/Developer" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Xcode ${{ inputs.xcode }} not on this image, using the default"
+            echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+          fi
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install host tools
+        run: |
+          set -euo pipefail
+          brew install llvm lld mtools dtc cmake ninja
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Report runner toolchain
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcrun --sdk iphoneos --find mig
+          "$(brew --prefix llvm)/bin/clang" --version | head -n 1
+          python3 --version
+          for tool in git make clang cmake ninja unifdef ld.lld mformat mcopy dtc xcodebuild; do
+            printf '%-10s %s\n' "$tool" "$(command -v "$tool" || echo MISSING)"
+          done
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Configure and inspect the plan
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          ./unixnu defconfig "$DEFCONFIG" -D "$UNIXNU_DEVICE"
+          ./unixnu status -D "$UNIXNU_DEVICE" | tee ../status-pudding.txt | tail -n 25
+
+      - name: Build kernel
+        working-directory: UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=(-j "${{ inputs.jobs }}")
+          if [ "${{ inputs.skip_prelink }}" = "true" ]; then args+=(--skip-prelink); fi
+          ./unixnu build kernel -D "$UNIXNU_DEVICE" "${args[@]}"
+
+      - name: Collect text logs and manifests
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          target = Path(os.environ['RUNNER_TEMP']) / 'public-logs'
+          shutil.rmtree(target, ignore_errors=True)
+          target.mkdir(parents=True)
+          n = 0
+          for path in sorted(Path('UniXNU/out').rglob('*.log')):
+              data = path.read_bytes()
+              if b'\0' in data:
+                  continue
+              (target / str(path.relative_to('UniXNU/out')).replace('/', '__')).write_text(
+                  data.decode('utf-8', 'replace'))
+              n += 1
+          for pat in ('kernel.macho.json', 'kernel.failed.json', 'build-report.json'):
+              for p in Path('UniXNU/out').rglob(pat):
+                  shutil.copy2(p, target / str(p.relative_to('UniXNU/out')).replace('/', '__'))
+          if Path('status-pudding.txt').is_file():
+              shutil.copy2('status-pudding.txt', target / 'status-pudding.txt')
+          print(f'{n} text logs staged')
+          PY
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pudding-ios27-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-logs/*
+          if-no-files-found: warn
+          retention-days: 7
