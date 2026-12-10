@@ -163,8 +163,11 @@ kernel_args = [
   "offline-legacy-pm=1", "offline-legacy-validate=1", "offline-legacy-transfer=1",
   "offline-legacy-cpu-present=1", "offline-legacy-phase=4",
   "vsync=120", "vsync-fixed=1", "aks=1", "aks-sls=3",
-  "gpu-addon=1", "wuji-gpu-auto=1", "pagani-gpu-acd=1", "pagani-gpu-dcvs-min=222",
-  "pagani-gpu-dcvs-max=1050", "ci-mps=0", "fb-gpu=1", "fb-bgra=1", "dpu-scanout=2",
+  # gpu-addon stays OFF until the Adreno path is ported. Reason beyond "not ready":
+  # patches/xnu-12377/0012 stages iPad wallpaper overlays and swaps the Metal bundle
+  # to AGXMetalG17G -- both are iPad17,3 + iPadOS asset names. With the addon off
+  # that whole stage is dead code and no iPad path is ever touched at runtime.
+  "gpu-addon=0", "ci-mps=0", "fb-gpu=0", "fb-bgra=1", "dpu-scanout=2",
   "wuji-te-phase-us=20000",
   "backlight=1", "battery=1",
   "disable-watchdogd=1", "lite=1", "appsync=1", "owner-dataprotect=1",
@@ -187,9 +190,10 @@ unixnu = "../UniXNU"
 "ios-27.2.1-24B156-v63ap" = "pudding_ios27_defconfig"
 
 [payload.adt]
-# iPhone19,2 is ApChipID 0x8160 in 24B156, so the ADT chip id is 8160. wuji
-# forges iPad17,3 (0x8142) because its donor is the iPadOS 27.0.1 image; ours is
-# the iPhone 27.2.1 image, so the identity follows the donor.
+# The donor is iOS 27.2.1 on an iPhone 18 Pro, product type iPhone19,2, board
+# config v63ap, ApChipID 0x8160, ApBoardID 0x0A (all read out of the 24B156
+# BuildManifest). wuji forges iPad17,3 (0x8142) because its donor is the iPadOS
+# image; ours must follow our own donor, or MobileGestalt and the fileset disagree.
 chip_id = "8160"
 # DarwinBoot handoff window: 6 GiB as wuji, which fits both DRAM banks.
 owned_memory_size = "0x180000000"
@@ -230,13 +234,15 @@ artwork-display-gamut = "sRGB"
 
 [adt.product.u32]
 thin-bezel = 1
+# PENDING: 2622 is wuji's iPad17,3 artwork subtype. Affects only artwork selection,
+# so it is left in place until the iPhone 18 Pro value is read from the fileset.
 artwork-device-subtype = 2622
 artwork-scale-factor = 3
 
 [adt.product.string.phone]
 "unique-model" = "V63AP"
-"product-name" = "iPhone 17"
-"product-description" = "iPhone 17"
+"product-name" = "iPhone 18 Pro"
+"product-description" = "iPhone 18 Pro"
 "artwork-device-idiom" = "phone"
 
 [adt.buttons.string]

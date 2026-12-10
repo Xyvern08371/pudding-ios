@@ -21,7 +21,7 @@ ported before a hardware run.
 | 0009 | **wuji UFS driver** (155 KB) | **must port** — see below |
 | 0010 | VC text console | generic, but console device name is set by 0009 |
 | 0011 | `NativeSandboxGrantAll` on `IOServiceOpen` for Adreno | SoC-level (A840) |
-| 0012 | iPadOS 27 arm64e + 4 KiB runtime (T0SZ_USER=17, 16K dyld pager, 16-bit ASID) | **build-coupled to 24A446**, re-verify on 24B156 |
+| 0012 | iPadOS 27 arm64e + 4 KiB runtime (T0SZ_USER=17, 16K dyld pager, 16-bit ASID) | runtime part is OS-neutral; **1 hunk is iPad-only**, see below |
 | 0013 | AppSync runtime bind mounts + trust cache (`appsync=1`) | generic |
 | 0014 | silence `host_statistics64` / DYLD spam | generic |
 | 0015 | **wuji launchd job policy** (55 board strings) | **must port** — job list is wuji's |
@@ -52,13 +52,33 @@ launchd plists, or trimmed to the generic set (watchdogd, lite) until the user
 space is up. Do not keep wuji's job names "because they work" — they will match
 nothing on an iPhone identity.
 
-## 0012 against 24B156
+## 0012 against 24B156, and what in it is actually iPad-only
 
 wuji wrote 0012 against 24A446 (`iPadOS 27 (24A446)` in the subject). Our donor is
-27.2.1 / 24B156. The patch itself only touches XNU source (not IPSW bytes), so it
-should still apply; what changes is the prelink pin, which our
-`os-profiles/ios-27.2.1-24B156-v63ap/profile.toml` already carries. If a hunk
-fails, that is a source-level conflict to fix, not a reason to change donors.
+iOS 27.2.1 / 24B156 on an **iPhone 18 Pro** (iPhone19,2 / v63ap). Measured with a
+hunk-level scan: 1682 lines, 79 hunks, 24 files, and **exactly one hunk carries
+iPad-only material** — `bsd/kern/kern_exec.c`, `native_gpu_addon_prepare`:
+
+- swaps the Metal bundle to `/System/Library/Extensions/AGXMetalG17G.bundle`
+  (G17G is the iPad17,3 GPU bundle name; an iPhone 18 Pro fileset will not have it);
+- stages PNG wallpaper overlays over
+  `/Library/Wallpaper/Collections/iPadOS_17~ipad.wallpaperCollection/...`, entries
+  `7570.iPadOS_17_*` with `~ipad` idioms (`J120.HEIC` → `J120.png`, plus a
+  `Floating` layer for the 1032w-1376h variant).
+
+The other 78 hunks are kernel runtime and hold on both OSes: `vm_dyld_pager.c` (19
+hunks), `pmap.c` (10), `T0SZ_USER=17`, 16 KiB dyld pager, 16-bit ASID, exception
+dump, `IOUserClient` grant, `bindfs`, sysctls. Page-size and pointer-auth plumbing
+is a property of the silicon, not of iOS vs iPadOS.
+
+`0013` references the same wallpaper stages (`native_gpu_addon5_stage`) and repeats
+three `~ipad` asset paths, so the two patches cannot be cleaned independently —
+removing the table from 0012 breaks 0013.
+
+**Therefore: `gpu-addon=0` in `board.toml`.** The whole stage is dead code at
+runtime, no iPad path is touched, and the kernel still compiles. Both patches get
+retargeted together when the Adreno path is ported and the real bundle name and
+wallpaper collection are read out of the 27.2.1 fileset — not guessed.
 
 ## mesa
 

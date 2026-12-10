@@ -3,6 +3,11 @@
 UniXNU iOS **27.2.1** (24B156, arm64e) porting project for the **Xiaomi 17**
 (`pudding`, SM8850 "Canoe").
 
+Target identity: **iPhone 18 Pro**, product type `iPhone19,2`, board config
+`v63ap`, `ApChipID 0x8160`, `ApBoardID 0x0A` — read out of the 24B156
+BuildManifest, not assumed. The forged ADT identity follows this, so the kernel
+sees itself as the donor it was built from.
+
 Structure is taken from **`K1ym/UniXNU-wuji`** (Lenovo Legion Y700 TB324ZC, same
 SM8850, branch `ipados27` @ `3437b36`) — the only SM8850 port in this ecosystem
 where display, touch, backlight, battery and Adreno 840 Metal actually run on a
