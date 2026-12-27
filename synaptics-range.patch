@@ -1,0 +1,75 @@
+diff --git a/drivers/board/synaptics.c b/drivers/board/synaptics.c
+--- a/drivers/board/synaptics.c
++++ b/drivers/board/synaptics.c
+@@ -33,6 +33,7 @@
+ #include <mach/vm_param.h>
+ #include <pexpert/pexpert.h>
+ #include <sys/board/input.h>
++#include "board.h"
+ #include "log.h"          /* (iOS 27 track) the loader's log at once: the kernel's ring is overwritten */
+ #include <sys/systm.h>
+ #include <vm/vm_kern.h>
+@@ -1403,16 +1404,42 @@
+  * The report, as the chip's touch report config describes it (2026-10-30: 10 08 1b 30 18 08 01 06 04 07 04 08 10
+  * 09 10 0a 10 0b 08 0c 08 03 00): gesture id 8 bits, gesture data 48, active objects 8; then per active object
+  * index 4, classification 4, x 16, y 16, z 16, x width 8, y width 8. Bit fields LSB first, here all on byte
+- * boundaries. Positions are in the application info's max x by max y (1200 by 2608, the panel's pixels).
++ * boundaries. Preserve the controller's range when available. Board coordinates use the same extent convention.
+  */
+ #define TOUCH_OBJECTS_AT        7
+ #define TOUCH_OBJECT_SIZE       9
+ #define TOUCH_FINGERS           10
+ 
+-static uint32_t touch_max_x = 1200, touch_max_y = 2608;
++static uint32_t touch_max_x, touch_max_y;
+ static bool touch_down[TOUCH_FINGERS];
+ static uint32_t touch_x[TOUCH_FINGERS], touch_y[TOUCH_FINGERS];
+ 
++static bool
++touch_configure_range(const struct hakios_board *board, const uint8_t *info, uint32_t len)
++{
++	uint32_t x = 0, y = 0;
++
++	if (info != NULL && len >= 36) {
++		x = info[32] | (uint32_t)info[33] << 8;
++		y = info[34] | (uint32_t)info[35] << 8;
++	}
++	if ((x < 2 || y < 2) && board != NULL) {
++		x = board->touch.max_x;
++		y = board->touch.max_y;
++		/* The original popsicle package predates touch { coordinates }. */
++		if (!x && !y && board->name != NULL && strcmp(board->name, "popsicle") == 0) {
++			x = 1200;
++			y = 2608;
++		}
++	}
++	if (x < 2 || y < 2 || x > 65535 || y > 65535) {
++		return false;
++	}
++	touch_max_x = x;
++	touch_max_y = y;
++	return true;
++}
++
+ static uint32_t
+ touch_scale(uint32_t v, uint32_t max)
+ {
+@@ -1540,14 +1567,10 @@
+ 	if (tcm_read(&len) != TCM_REPORT_IDENTIFY) {
+ 		hakios_say("syna: touch: no identify report after the reset\n");
+ 	}
+-	/* application info: 16 bytes of sizes, the 16-byte customer config id, then max x and max y */
+-	if (tcm_command(TCM_CMD_GET_APP_INFO, NULL, 0, &len) == TCM_STATUS_OK && len >= 36) {
+-		touch_max_x = tcm_in[4 + 32] | tcm_in[4 + 33] << 8;
+-		touch_max_y = tcm_in[4 + 34] | tcm_in[4 + 35] << 8;
+-		if (touch_max_x < 2 || touch_max_y < 2) {
+-			touch_max_x = 1200;
+-			touch_max_y = 2608;
+-		}
++	bool have_info = tcm_command(TCM_CMD_GET_APP_INFO, NULL, 0, &len) == TCM_STATUS_OK;
++	if (!touch_configure_range(hakios_board(), have_info ? tcm_in + 4 : NULL, have_info ? len : 0)) {
++		hakios_say("syna: no valid controller or board coordinates\n");
++		return;
+ 	}
+ 	report = TCM_REPORT_THP;
+ 	if (tcm_command(TCM_CMD_DISABLE_REPORT, &report, 1, &len) != TCM_STATUS_OK) {

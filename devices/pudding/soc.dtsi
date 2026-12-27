@@ -1,0 +1,39 @@
+/dts-v1/;
+
+// Pudding live FDT, SM8850. Only fields needed for offline bring-up.
+/ {
+	name = "sm8850";
+	description = "Qualcomm SM8850 (canoe)";
+	platform {
+		// I/O window inherited from SM8850 port, not verified by firmware.
+		io-base = <0x00400000>;
+		io-size = <0x3fc00000>;
+		psci = "smc";
+		gic-dist = <0x17000000>;
+		gic-redist = <0x17080000>;
+		gic-redist-size = <0x00200000>;
+		gic-redist-stride = <0x40000>;
+		cores = <8>;
+		core-shift = <8>;
+		mpidr = <0x0 0x100 0x200 0x300 0x400 0x500 0x10000 0x10100>;
+		small-cores = <0x3f>;
+	};
+	clocks {
+		gcc = <0x00100000>;
+		dispcc = <0x09ba2000>;
+	};
+	// The TLMM register block starts at 0xf000000; offset from the SM8850 pin driver.
+	pins {
+		tlmm = <0x0f100000>;
+	};
+	// V8: cnfg means the channel-owner table in ios-hyper, not the DT cnfg resource.
+	// No channels for PMIC writes in this diagnostic profile.
+	spmi {
+		core = <0x0c400000>;
+		channel-map = <0x0c403000>;
+		cnfg = <0x0c42a000>;
+		cnfg-bus1 = <0x0c43b000>;
+		observer = <0x0c4c0000>;
+		ee = <0>;
+	};
+};

@@ -1,0 +1,43 @@
+# Build outputs, firmware binaries, and private device dumps (NEVER commit)
+out/
+phone-backup/
+port/
+refs/
+archive/
+__pycache__/
+*.pyc
+*.pyo
+
+# Proprietary binaries & images
+*.bin
+*.elf
+*.fw
+*.mbn
+*.mdt
+*.b0*
+*.b1*
+*.b2*
+*.b3*
+*.apfs
+*.img
+*.ipsw
+*.dmg
+*.tar
+*.tar.gz
+*.zip
+*.7z
+*.dylib
+*.driver
+*.o
+*.a
+
+# Logs, receipts, and session handoffs
+HANDOFF*.md
+PROGRESS.md
+NEXT_SESSION_PROMPT.md
+PROMPT-*.txt
+slot-readback.json
+*.log
+*.jpg
+*.jpeg
+*.png
