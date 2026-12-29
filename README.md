@@ -1,93 +1,59 @@
-# pudding-iOS
+# pudding-ios — Xiaomi 17 纯 UniXNU 引导 + 独立分区
 
-> **iOS 27.3 (`24C69`) port to Xiaomi 17 (`pudding`, Qualcomm SM8850, Adreno 840v2)**
->
-> Based on [yechenan/ios27-xiaomi17-pudding](https://github.com/yechenan/ios27-xiaomi17-pudding)
-> (read-only UFS + RAM-only `fastboot boot`, v24) and
-> [melvincarroz/ios-hyper](https://github.com/melvincarroz/ios-hyper)
-> (Xiaomi 17 Pro Max / `popsicle`, same SM8850). This repo now carries that
-> codebase forward with our own on-device progress; the previous UniXNU
-> skeleton that lived here has been replaced.
+Xiaomi 17（pudding，SM8850）iOS 27.3 移植，**纯 UniXNU 方案引导**，
+不保留 hackios loader 混合路线。
 
-[中文移植记录与复刻指南 → `PORTING_GUIDE_IOS27_3_PUDDING.md`](./PORTING_GUIDE_IOS27_3_PUDDING.md)
+## 引导方案：纯 UniXNU + 独立分区
 
-## Current status (2026-12-27, on-device)
+- **独立分区固化**：GPT 已改并备份。`userdata` sda34 约 119.87GB（安卓），
+  `unixnu` sda35 128GB（iOS），sda33 是 `super` 不要动。
+- **根镜像**：按 UniXNU SHNGROOT v1 布局构建（OS 窗口 0x100000，
+  SystemOS 1MiB 对齐），解密的 iOS 27.3 OS + SystemOS 已 dd 进 sda35
+  并回读校验通过。
+- **启动链**：UniXNU payload 布局（embedded UNXNFAT1，96MB FAT32 payload
+  只装 kernel/ADT/TOM，`/hakios` 用户态在 sda35 APFS 上），
+  `rd=ufsroot0 ufsroot=unixnu`，sweet_ufs extents 指向 sda35 内的
+  OS 窗口，APFS System 卷直接挂载。
+- **当前状态**：RAM boot 验证已进桌面，未刷 boot_b/recovery_a，未切槽；
+  入口固化（recovery_a 优先于 boot_b）待验证后选定。
+- **调试**：CDC 串口（COM10）单进程前台抓取 + boot 同进程，
+  panic 自动复位回安卓（USB 调试已开，adb 重启进 fastboot）。
 
-Boots to the iOS 27.3 SpringBoard desktop on a retail Xiaomi 17, both via
-RAM-only `fastboot boot` and via a 128 GB DSU dual-boot setup alongside
-HyperOS. No A/B slot, GPT or `userdata` flashing is required for the
-RAM-only path; rebooting returns to stock HyperOS.
+## 进展（2026-12-29）
 
-| Subsystem | Status | Notes |
-| :--- | :---: | :--- |
-| Boot / RootFS | ✅ | Read-only UFS (`sweet_ufs`, pinfile extents) + 128 GB DSU persistent var |
-| Display / Dynamic Island | ✅ | 1206×2622, panel measured 121 Hz, `fb_direct=1` |
-| Touch / buttons | ✅ | Synaptics multi-touch, power/volume |
-| GPU / Metal (m2v) | ✅ | Turnip Vulkan + metal2vulkan; works but visibly laggy |
-| GPU / Metal (native) | 🔧 | See below — true native loading achieved, frame rate still being tuned |
-| Wi-Fi 2.4 GHz | ✅ | WPA2, Safari browsing |
-| Wi-Fi 5 GHz | ✅ | Fixed after the v24 notes below (board FEM/antenna path) |
-| Speakers / volume | ✅ | ADSP + dual CS35L43 |
-| Bluetooth | ✅ | |
-| Haptics (vibration) | ✅ | |
-| Front camera (OV50M) | ⏳ | Same sensor as 17 Pro Max; adapted (VAF on L7M 2.8 V, front-only), awaiting on-device test |
-| USB (Apple gadget) | ⏳ | `05AC:12A8` + usbmuxd build ready, awaiting enumeration/trust test |
-| CPU/GPU scheduling | ⏳ | HyperOS-aligned tables built, awaiting on-device test (see below) |
-| Auto brightness / auto screen-off / tap-to-wake | 🔧 | In progress |
-| Rear cameras | ⏸ | Board differences vs Pro Max mapped; paused |
-| Cellular | 🔧 | Upstream author side |
-| GPS / gyro / NFC / fingerprint / Apple ID | 🔧 | Planned / in progress; strong-SEP features (real Face ID, Apple Pay) are out of scope |
+### v21–v23：启动链打通
+- v21：CDC 提前到 mountroot 前；APFS-DIAG 定位 mountroot EINVAL：
+  APFS 在整分区头读 NXSB magic 全零，SHNGROOT OS 窗口偏移未应用。
+- v22：sweet_ufs 在 want=unixnu 时也加载 extents，APFS System 卷挂上，
+  launchd/SpringBoard/backboardd 起来；Wi-Fi pcie 抢 bank80 致
+  SWEET UFS 0x28 读循环复现。
+- v23：radio_smmu 不抢被 UFS group 115 占用的 bank80，0x28=0、无 panic；
+  但无画面、SpringBoard 反复重启。
 
-## Native Metal progress
+### v24–v26：GPU 方向排查（未治住）
+- gpu_recover / swap / fence 方向均未让桌面上屏，SpringBoard 仍循环。
 
-The m2v (Metal→Vulkan) path was replaced experimentally with a native
-Mesa/Turnip-backed HakiosMetal bundle (s16-k9 lineage, chip_id
-`0x44050a31`, UBWC6, 18 MiB GMEM):
+### v27：进桌面（Kimi 定位三处根因）
+- SpringBoard 循环：AVFlashlight hasFlashlight=false 在 init abort。
+  修：内嵌 dylib hook hasFlashlight=YES，只注入 SpringBoard，不改 sda35。
+- 黑屏：桌面 surface 为 RGhA fp16，direct/CPU fallback 只收 BGRA。
+  修：内核 RGhA→BGRA staging 转换。
+- GPU hang 触发源 iconservicesagent，BoardGPU 隔离。
+- 实机出画面进桌面，native Metal（metal_m2v=0）。
 
-- Root cause of the early "native is still slow" results: the bundle was
-  plain `arm64` while `backboardd` requires `arm64e`, so the compositor
-  never loaded it and fell back to CPU rendering. All frame rates before
-  that fix were not native numbers.
-- With a proper `arm64e` (PAC00) bundle + Mesa patches (`NM_AIR_HAS_MESA`),
-  native Metal truly loads: 512 submits observed, telemetry live,
-  auto-swipe test 29 fps, manual use feels much smoother. Target is a
-  sustained 110+ fps; not there yet — the bottleneck is GPU pass
-  execution/sync, not CPU submit (~314 µs avg) and not panel refresh.
-- **v54** (`nm-fbf-gmem=1` on top of the fence-wait fix) boots cleanly with
-  **no tearing**; some areas still drop frames, believed to be scheduling.
-  v54 is the current known-good baseline. Builds after v54 (v55–v60
-  scheduling/brightness experiments) currently fail to boot and are being
-  bisected against v54 rather than stacked on top.
-- Scheduling direction: match HyperOS exactly (GPU 160–1050 MHz vendor
-  pwrlevels, SCMI CPU tables main ≤3.6288 GHz / prime ≤4.608 GHz,
-  core0 doze, TSENS thermal guard) instead of hand-tuned caps or
-  unconditional frequency boosts.
-- Known gaps vs the native-Metal official requirements: PAC rewrite
-  (`rust-pac-rewrite`) not yet done, bundle build not fully reproducible
-  from script, built against iOS 16.5 SDK with hand-written stubs.
+### v28：触摸
+- synaptics 写死 bank80 被 UFS bypass 占而停；改找空闲 bank，
+  实测选 bank79，Wi-Fi 随之成功共享 bank79。
+- 实机确认触摸可用，0x28=0、无 panic。
 
-## Known issues
+### v29：6 核 + iPhone 布局
+- cpus=6 成功（此前 cpus=1 单核特别卡），SpringBoard startup 4.36s。
+- 改 iPhone 布局（model=iPhone17,2，ArtworkDeviceIdiom=phone，
+  此前是 iPad 布局）。
+- 壁纸、灵动岛回来；仍卡，RGhA 每帧转换约 11ms；
+  去掉 iconservices 硬隔离后 GPU hang 复发、图标白。
 
-- Native Metal frame pacing: tearing fixed in v54, frame drops remain
-  (scheduling investigation, v54 baseline).
-- 5 GHz Wi-Fi was broken in the upstream v24 notes (firmware tuned the
-  channels but RX cycle counts stayed 0, pointing at a pudding-specific
-  FEM/antenna-switch path); it has since been fixed on-device.
-- USB Apple gadget, front camera and HyperOS scheduling builds are
-  packaged but not yet verified on hardware.
-- Anything strongly dependent on SEP (real Face ID, Apple Pay,
-  Secure Enclave keys) is not possible on this hardware path.
-
-## Repository contents & notice
-
-Device tree, loader, build/patching scripts and porting documentation only.
-**No proprietary Apple IPSW files or Qualcomm/Xiaomi firmware binaries are
-included.** Extract firmware legally from your own device and supply your
-own IPSW.
-
-## Credits
-
-- [yechenan/ios27-xiaomi17-pudding](https://github.com/yechenan/ios27-xiaomi17-pudding) — base codebase (v24)
-- [melvincarroz/ios-hyper](https://github.com/melvincarroz/ios-hyper) — 17 Pro Max port & drivers
-- [yechenan/data-a-live](https://github.com/yechenan/data-a-live) — read-only loader reference
-- UniXNU, Project Silicium, Mesa/Turnip — foundations
+## 下一步
+- 五件套（振动→扬声器→Wi-Fi→蓝牙→蜂窝）合并；
+  v30 全加版开不了机，待二分；蜂窝缺 modem/EFS 固件（安卓只读拉）。
+- 入口固化、var 持久、功耗探针待处理。
