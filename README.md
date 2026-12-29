@@ -57,3 +57,10 @@ Xiaomi 17（pudding，SM8850）iOS 27.3 移植，**纯 UniXNU 方案引导**，
 - 五件套（振动→扬声器→Wi-Fi→蓝牙→蜂窝）合并；
   v30 全加版开不了机，待二分；蜂窝缺 modem/EFS 固件（安卓只读拉）。
 - 入口固化、var 持久、功耗探针待处理。
+
+## 仓库内容（只留两类）
+- **构建根镜像**：`root-image/` + 根目录 unpack/patch/sb/audio 脚本。
+- **编内核**：`kernel/` + 根目录 prepare_xnu/kernel_*/pudding_ufs* 脚本。
+- DSU / hackios loader 旧东西已删除，只留纯 UniXNU。
+- **不含苹果二进制**（无 IPSW/APFS/DMG/macho/dylib），不含固件/EFS；
+  镜像与固件自己从自己设备/IPSW 准备。

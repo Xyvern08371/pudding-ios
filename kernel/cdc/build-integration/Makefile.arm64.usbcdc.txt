@@ -1,0 +1,25 @@
+######################################################################
+#BEGIN  Machine dependent Makefile fragment for arm
+######################################################################
+
+# Inline assembly doesn't interact well with LTO
+fbt_arm.o_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)
+
+# SM8850 USB Apple Mode 1 (usbcdc freestanding DWC3 + SMMU bypass)
+USBCDC_CFLAGS = -I$(SRCROOT)/bsd/dev/board/usbcdc/include -Wno-error -Wno-unused-function -Wno-unused-const-variable -Wno-missing-prototypes -Wno-shorten-64-to-32 -Wno-sign-conversion -Wno-conversion -Wno-implicit-int-conversion -Wno-cast-qual -Wno-cast-align -Wno-shadow -Wno-strict-prototypes
+QcomUsbPrepare.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+QcomUsbQualify.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+QcomUsbBypass.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+QcomUsbDmaDomain.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+Dwc3.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+QcomUsbScreenshot.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+QcomXnuUsbDebug.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+hakios_usbmux.o_CFLAGS_ADD += $(USBCDC_CFLAGS)
+
+# libdeflate's arm headers (bsd/miscfs/apfs/libdeflate) include the compiler's own <arm_acle.h>
+# and <arm_neon.h>, which the kernel's include paths do not have: they come after those paths,
+# so the kernel's <stdint.h> and the rest are still the ones found.
+apfs_deflate.o_CFLAGS_ADD += -idirafter $(shell $(CC) -print-resource-dir)/include
+
+kern_csr.o_INCFLAGS += -I$(SRCROOT)/osfmk
+kern_debug.o_INCFLAGS += -I$(SRCROOT)/osfmk

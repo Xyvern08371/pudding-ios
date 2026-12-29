@@ -1,0 +1,3 @@
+/opt/work/pudding-build-ext4/trial-_1i4l421/xnu/bsd/dev/board/drivers.c:177:	hakios_usbmux_init(); /* SM8850 DWC3 Apple Mode 1 (0x05AC:0x12A8) /dev/hakios-usbmux */
+/opt/work/pudding-build-ext4/trial-_1i4l421/xnu/bsd/dev/board/hakios_usbmux.c:316:	if (!qcom_usb_debug_init()) {
+/opt/work/pudding-build-ext4/trial-_1i4l421/xnu/bsd/dev/board/hakios_usbmux.c:369:hakios_usbmux_init(void)

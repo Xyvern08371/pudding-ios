@@ -1,0 +1,204 @@
+schema_version = 2
+
+[board]
+name = "pudding"
+soc = "SM8850"
+soc_source = "sm8850"
+os_profile = "ipados-27.0.1-24A446"
+# Live device 2026-10-27..2026-12-12: Xiaomi 17 (pudding, SM8850 Oryon, 16 GB RAM).
+# 2026-12-12 [PUPAC] 8-core hardware pass (7f6a06bd): EL1, APA3=5 (QARMA3+FEAT_FPAC), GPA3=1, BTI=1,
+# 10/10 APIA..APGA keys_miss=0, pacia/autia/pacga pass=8/8 on all Oryon cores.
+description = "Xiaomi 17 (pudding, qcom,canoe, SM8850) — iOS 27.0.1 (24A446, arm64e, iPhone17,2) bring-up"
+kit = "pudding"
+
+[components]
+# Stage 0 (iOS 27.0.1 arm64e kernel + fileset prelink + AppleKeyStoreState key wrapping).
+# Storage (SM8850 pinned-file ShengUfs), GopFramebuffer 27, touch/buttons, DPU, Adreno 840v2,
+# and WCN7860 Wi-Fi are layered on in Stages 1-4 once Stage 0 kernel entry is device-verified.
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "AppleKeyStoreState"]
+
+[kernel]
+defconfig = "pudding_ios27_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8850.config", "os:configs/ipados.config"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "build-libpthread-kernel.py",
+  "component:AppleKeyStoreState",
+  "build-pudding-aks-callbacks.py",
+  "build-fileset-release-reference.py --tree . --lto",
+]
+
+[device_tree]
+source = "device:dts/pudding.dts"
+include_dirs = ["soc:dts"]
+
+[firmware]
+config = "pudding"
+dsc = "Platforms/Xiaomi/puddingPkg/pudding.dsc"
+fd = "Build/puddingPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+preflight = ["scripts/check-pudding.py"]
+packages = ["{uefi}", "{uefi}/Platforms/Xiaomi", "{tree}/package", "{tree}/drivers/DarwinBoot", "{edk2}", "{uefi}/Common/Mu", "{uefi}/Common/Mu_OEM_Sample", "{uefi}/Silicon/Qualcomm", "{uefi}/Silicon/Silicium", "{uefi}/Silicium-ACPI", "{uefi}/Silicium-ACPI/Platforms/Xiaomi", "{uefi}/Silicium-ACPI/Silicon/Qualcomm"]
+
+[firmware.defines]
+ENABLE_SECUREBOOT = "1"
+DEVICE_MODEL = "pudding"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "pudding-ios27"
+
+[userdata]
+# Dual-system partition (2026-12-28): SHNGROOT root image lives in the GPT
+# partition named "unixnu" (sda35), not Android userdata (sda34). Per
+# unixnu.com/porting/dual-system-partition the builder geometry and the
+# UFS-driver partition name are separate tasks: this geometry is sda35's
+# (4096 B sectors, 127999651840 B); the driver side names "unixnu"
+# (ShengUfs RootLayout wanted[], sweet_ufs want/strcmp in the v54 kernel).
+# NOTE: scripts/unixnu/userdata.py still emits "fastboot flash userdata";
+# never use that command for this board, the image is already dd'd to sda35.
+first_lba = 32800256
+last_lba = 64050170
+lba_bytes = 4096
+windows = [{ name = "OS", component = "OS" }, { name = "SystemOS", component = "Cryptex1,SystemOS" }]
+
+[payload]
+volume = "PUDDINGESP"
+size_mib = 96
+loader = "firmware"
+title = "iOS 27"
+timeout = 10
+dram_size = "0x140000000"
+kernel_args = [
+  "debug=0x100008", "panic_reset_delay=12", "hv_wdt_pet=1", "cpus=6",
+  "kt_fixed_zones=240",
+  "sheng-aks=1", "aks=1", "offline-key-events=1", "offline-keystore=0",
+  # Storage: v54 sweet_ufs BSD root on the unixnu partition (sda35).
+  # Extents in [adt.chosen.bytes] map ufsroot0 onto the SHNGROOT
+  # OS + SystemOS windows.
+  "rd=ufsroot0", "ufsroot=unixnu", "launchd_unsecure_cache=1",
+  # hackios v54 merged (2026-12-28): display/GPU/input/power/USB tuning.
+  "fb_direct=1", "bootcpu=1", "core0_doze=1", "gpu=1", "gpu8_preempt=0", "gpu_recover=1", "gpu_fair_ms=100",
+  "metal=1", "metal_m2v=0", "fb_double=0", "backlight=2", "backlight_dma=1",
+  "vbat=1", "torch=3", "park_small=0", "gpu8_speed=12", "buttons=1",
+  "touchscreen=1", "scmi_perf=2", "island=2622", "nw=1", "nw_pk=1",
+  "nw_pk_cc=0", "nw_pk_split_scan=1", "haptic=5", "cell=1", "mpss_xo=1", "modem_ipa_routes=16", "adsp=1", "spk=1", "adsp_llcc=1", "adsp_lnoc=1", "adsp_xo=1", "bt=2", "battmgr=0", "gpu8_frame_us=3000", "anim_max=1",
+  "fb_hz=120", "fb_threads=6", "gpu8_gov=0", "keep_words=NMTELE",
+  "nm-fbf-gmem=1", "usb_lane0=1", "qcom-usb-debug=1", "usb_prtcap=1",
+]
+
+[payload.adt]
+chip_id = "0x8140"
+owned_memory_size = "0x130000000"
+root_match_volume_uuid = "<YOUR_ROOT_VOLUME_UUID>"
+packed_data_ramdisk = false
+persistent_data = false
+ramdisk1_split = 16384
+unique_chip_id = "required"
+
+[bootimg]
+dtb_node = [{ path = "/reserved-memory/splash_region", props = [{ name = "label", type = "s", value = "cont_splash_region" }, { name = "reg", type = "x", value = ["0x0", "0xfc800000", "0x0", "0x2b00000"] }] }]
+
+# v29 iPhone identity: the ipados-27 profile gave ADT model iPad17,3 and no
+# artwork-device-idiom, so MobileGestalt fell back to the pad interface family
+# (iPad layout, ~ipad assets) on an iPhone-family root. Values from the board
+# repo's profiles/os/ios-27.0.1-24A446 (iPhone17,2/D94AP); root compatible is
+# left as the board's own, per UniXNU docs/guide/mobilegestalt. Subtype stays
+# 2622 (1202x2622 panel), not the profile's 2868.
+[adt.root.string]
+model = "iPhone17,2"
+target-type = "D94"
+target-sub-type = "D94AP"
+
+[adt.product.string]
+model = "xiaomi,pudding"
+product-name = "iPhone 16 Pro Max"
+product-description = "iPhone 16 Pro Max"
+unique-model = "D94AP"
+sub-product-type = "iPhone17,2"
+fdr-product-type = "iPhone17,2"
+compatible-device-fallback = "iPhone16,2"
+partition-style = "iOS"
+app-macho-architecture = "arm64e"
+artwork-device-idiom = "phone"
+artwork-dynamic-displaymode = "0"
+chrome-identifier = "com.apple.dt.devicekit.chrome.phone12"
+artwork-display-gamut = "P3"
+
+[adt.defaults.u32]
+sleep-disabled = 1
+vmm-present = 1
+"kern.maxvnodes" = 33792
+
+[adt.chosen.string]
+darwin-board = "pudding"
+psci-method = "smc"
+firmware-version = "iBoot-8422.100.650"
+
+[adt.chosen.u32]
+debug-enabled = 1
+display-scale = 3
+display-rotation = 0
+# v29 iPhone identity (D94AP): board-id of iPhone17,2, was ipados profile's 12.
+board-id = 14
+# SM8850 has no Apple CTRR; without this, ml_unsafe_kernel_text() asserts at machine_routines.c:3379 in DEVELOPMENT builds.
+kernel-ctrr-to-be-enabled = 0
+
+[adt.chosen.bytes]
+display-size = "b20400003e0a0000"
+# sweet_ufs extent root (fuxi protocol): u64 LE triples
+# {file block, partition block, blocks} in 4 KiB units, partition-relative
+# to GPT "unixnu" (sda35). Three extents map ufsroot0 contiguously over
+# both SHNGROOT windows (2026-12-28 sda35 v2):
+#   {0, 256, 1452509}           OS window (byte 0x100000,
+#                                1452509 blocks = 5949476864 B,
+#                                system27-prune-fips-metal.apfs)
+#   {1452509, 1452765, 35}      inter-window gap, bridged so the file
+#                                offset stays contiguous
+#   {1452544, 1452800, 1513984} SystemOS window
+# fuxi-root-blocks = total root size in blocks (1452509+35+1513984).
+fuxi-root-extents = "00000000000000000001000000000000dd29160000000000dd29160000000000dd2a1600000000002300000000000000002a160000000000002b160000000000001a170000000000"
+fuxi-root-blocks = "00442d0000000000"
+
+[adt.sweet-ufs.string]
+compatible = "qcom,ufshc"
+
+[adt.sweet-ufs.bytes]
+# reg = { ufshc PA 0x01d84000, size 0x3000 } as u64 LE pair (SM8850 live DT).
+reg = "0040d801000000000030000000000000"
+
+[adt.buttons.string]
+compatible = "buttons"
+device_type = "buttons"
+
+[adt.buttons.strings]
+button-names = ["hold", "voldown", "volup"]
+
+[adt.buttons.u32]
+home-button-type = 2
+
+[bootimg.image]
+# Pudding is a GKI device: stock boot ramdisk_size is 0 and ABL hands UEFI
+# only the vendor_boot + init_boot ramdisks as /chosen initrd (measured
+# 25,300,636 bytes = 22,206,387 vendor + 3,091,648 init + padding), so a
+# payload in the boot ramdisk slot never reaches UniXNURamDiskDxe and the
+# menu falls back to built-in "Return to firmware". Embed the packed
+# UNXNFAT1 payload after the FD in the kernel field instead; BootShim
+# records it in the 0xA70FF000 mailbox and UniXNURamDiskDxe publishes it.
+ramdisk_compression = "uefi-chunks"
+embed_ramdisk_in_kernel = true
+# Stock boot_a os_version field 0x220001ac; ABL rejects 0.
+os_version = "17.0.0"
+os_patch_level = "2026-12"
+
+[adt.product.u32]
+artwork-device-subtype = 2622
+artwork-scale-factor = 3
+oled-display = 1
+thin-bezel = 1
+ui-reachability = 1
+
+[adt.product.bytes]
+display-corner-radius = "3e00000001000000"

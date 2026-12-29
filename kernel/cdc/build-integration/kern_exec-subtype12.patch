@@ -1,0 +1,28 @@
+--- /opt/work/pudding-build-ext4/trial-_1i4l421/xnu/bsd/kern/kern_exec.c.bak-20261228-v16	2026-12-27 01:11:30.435589534 +0800
++++ /opt/work/pudding-build-ext4/trial-_1i4l421/xnu/bsd/kern/kern_exec.c	2026-12-28 22:50:22.248544893 +0800
+@@ -915,6 +915,11 @@
+ 	imgp->ip_origcputype = fat_arch.cputype;
+ 	imgp->ip_origcpusubtype = fat_arch.cpusubtype;
+ 
++	if (imgp->ip_origcputype == CPU_TYPE_ARM64 &&
++	    (imgp->ip_origcpusubtype & 0xff) == 12) {
++		imgp->ip_origcpusubtype = (imgp->ip_origcpusubtype & CPU_SUBTYPE_MASK) | CPU_SUBTYPE_ARM64E;
++	}
++
+ bad:
+ 	kauth_cred_unref(&cred);
+ 	return error;
+@@ -2035,6 +2040,13 @@
+ 		goto bad;
+ 	}
+ 
++	/* Darwin 27.2 marks arm64e with cpusubtype 12 where this kernel expects
++	 * CPU_SUBTYPE_ARM64E (2). Normalize the header copy (v54 behavior). */
++	if (mach_header->cputype == CPU_TYPE_ARM64 &&
++	    (mach_header->cpusubtype & 0xff) == 12) {
++		mach_header->cpusubtype = (mach_header->cpusubtype & CPU_SUBTYPE_MASK) | CPU_SUBTYPE_ARM64E;
++	}
++
+ 	if (imgp->ip_origcputype != 0) {
+ 		/* Fat header previously had an idea about this thin file */
+ 		if (imgp->ip_origcputype != mach_header->cputype ||
